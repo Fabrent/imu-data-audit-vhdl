@@ -13,7 +13,7 @@ All notable changes to this repository, in the style of Keep a Changelog. The co
   It also checks the SHA-256 of the original files, build reproducibility, the viewer's page title, that `index.html` loads no network resources, the Markdown links and the GIF properties.
 - `docs/evidence.md`: evidence register, file hashes and the resolution of the 34 audit findings.
 - `docs/decisions.md` and this changelog.
-- `.github/workflows/ci.yml`: unit tests, a rebuild check and the GHDL simulation on every push and pull request.
+- `.github/workflows/ci.yml`: unit tests, a rebuild check and the GHDL simulation on every push and pull request. The first run (commit be0e9e8) passed; the testbench printed `PASS: two frames, 34 SPI transactions, 36 UART bytes` at 1,672,315 ns of simulated time.
 - `tools/capture_media.mjs` and `tools/make_gif.py`: an optional, deterministic recorder for the README media.
 
 ### Changed

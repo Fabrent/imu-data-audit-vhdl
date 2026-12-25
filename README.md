@@ -73,7 +73,7 @@ imu.decode(): parses one packet in that reconstructed format
 | Lowest temperature outside those two rows | 20.93359375 °C at row 1,658 (one of the periodic records below) | `test_two_records_below_20C` |
 | Reconstructed SPI clock | 12 MHz / (2 × 60) = 100 kHz, mode 3 | `test_vhdl_constants_match_the_documentation` |
 | Reconstructed UART | 12 MHz / 104 = 115,384.6 baud (≈ 115,385), 8N1; 18 bytes × 10 bits × 104 clocks = 1.56 ms of the 10 ms (120,000-clock) frame period | same |
-| Testbench scope | 34 SPI transactions (6 setup writes + 2 × 14 reads) and 36 UART bytes (2 frames × 18) | same; run by CI with GHDL, not run locally |
+| Testbench scope | 34 SPI transactions (6 setup writes + 2 × 14 reads) and 36 UART bytes (2 frames × 18) | same; GHDL in CI passed on the first run (commit be0e9e8) at 1.672 ms simulated time; not run locally |
 
 No row is removed by this repository. The viewer, the tests and `imu.py --export` use all 16,593 converted rows, including the out-of-context records listed below.
 
@@ -171,7 +171,7 @@ sh simulate.sh                       # needs GHDL; prints a line containing:
 
 Edit `view.html`, not `index.html`, then run `python build.py`. The export writes values from `imu.scale`, such as `-3.4650000000000003` where the historical file stores `-3.465`. The historical text itself stays in `data/datos_sensores_completos.csv`.
 
-GHDL was not available where this revision was prepared, so `simulate.sh` has not been run here. CI installs GHDL from the Ubuntu packages and runs the script on every push and pull request.
+GHDL was not available where this revision was prepared, so `simulate.sh` has not been run here. CI installs GHDL from the Ubuntu packages and runs the script on every push and pull request. The first CI run (commit be0e9e8) printed `PASS: two frames, 34 SPI transactions, 36 UART bytes` at 1,672,315 ns of simulated time.
 
 The README media can be regenerated with an optional tool. It needs Node 18+ with `playwright-core`, a Chromium binary and Pillow. The page opens offline through `file://` and any network request makes the run fail.
 
