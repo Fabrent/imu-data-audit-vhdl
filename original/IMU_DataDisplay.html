@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IMU Data Visualizer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Arial', 'Helvetica', sans-serif;
+            background: #fafafa;
+            color: #333;
+            line-height: 1.4;
+        }
+        
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto 1fr auto;
+            height: 100vh;
+            gap: 1px;
+            background: #e0e0e0;
+        }
+        
+        .header {
+            grid-column: 1 / -1;
+            background: white;
+            padding: 20px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        
+        .header h1 {
+            font-size: 24px;
+            font-weight: 400;
+            margin-bottom: 15px;
+            color: #2c2c2c;
+            letter-spacing: 0.5px;
+        }
+        
+        .file-upload {
+            background: #f8f9fa;
+            border: 2px dashed #d0d7de;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 14px;
+            color: #656d76;
+        }
+        
+        .file-upload:hover {
+            background: #f3f4f6;
+            border-color: #8c959f;
+        }
+        
+        .file-upload.dragover {
+            background: #e6f3ff;
+            border-color: #0969da;
+            color: #0969da;
+        }
+        
+        .visualization-3d {
+            background: white;
+            border-right: 1px solid #e0e0e0;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .charts-container {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+        }
+        
+        .chart-panel {
+            background: white;
+            padding: 20px;
+            height: 50%;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        
+        .chart-panel:last-child {
+            border-bottom: none;
+        }
+        
+        .chart-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #24292f;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .controls {
+            grid-column: 1 / -1;
+            background: white;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            border-top: 2px solid #e0e0e0;
+        }
+        
+        .btn {
+            background: #f6f8fa;
+            border: 1px solid #d0d7de;
+            color: #24292f;
+            padding: 8px 16px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.1s ease;
+            min-width: 80px;
+        }
+        
+        .btn:hover:not(:disabled) {
+            background: #f3f4f6;
+            border-color: #8c959f;
+        }
+        
+        .btn:active:not(:disabled) {
+            background: #e1e4e8;
+        }
+        
+        .btn:disabled {
+            background: #f6f8fa;
+            color: #8c959f;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        
+        .btn.primary {
+            background: #2da44e;
+            border-color: #2da44e;
+            color: white;
+        }
+        
+        .btn.primary:hover:not(:disabled) {
+            background: #2c974b;
+        }
+        
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-left: 20px;
+            padding-left: 20px;
+            border-left: 1px solid #e0e0e0;
+        }
+        
+        .slider-container label {
+            font-size: 14px;
+            color: #656d76;
+            font-weight: 500;
+        }
+        
+        .slider {
+            width: 120px;
+            height: 4px;
+            background: #e1e4e8;
+            outline: none;
+            -webkit-appearance: none;
+            cursor: pointer;
+        }
+        
+        .slider::-webkit-slider-thumb {
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #2da44e;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        
+        .speed-value {
+            font-size: 14px;
+            color: #24292f;
+            font-weight: 600;
+            min-width: 30px;
+        }
+        
+        .info-panel {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(255,255,255,0.95);
+            border: 1px solid #e0e0e0;
+            padding: 15px;
+            font-size: 12px;
+            min-width: 200px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .info-panel h3 {
+            font-size: 13px;
+            font-weight: 600;
+            color: #24292f;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .info-label {
+            color: #656d76;
+            font-weight: 500;
+        }
+        
+        .info-value {
+            color: #24292f;
+            font-weight: 600;
+        }
+        
+        #fileInput {
+            display: none;
+        }
+        
+        .status {
+            margin-top: 10px;
+            font-size: 13px;
+            font-weight: 500;
+        }
+        
+        .status.success {
+            color: #2da44e;
+        }
+        
+        .file-format {
+            font-size: 11px;
+            color: #8c959f;
+            margin-top: 8px;
+            font-family: 'Courier New', monospace;
+        }
+        
+        /* Chart styling overrides */
+        .chart-container {
+            position: relative;
+            height: calc(100% - 40px);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>IMU Data Visualization Interface</h1>
+            <div class="file-upload" id="fileUpload">
+                <div>Upload CSV Data File</div>
+                <div class="file-format">
+                    Format: Tiempo,AccX_g,AccY_g,AccZ_g,GyroX_dps,GyroY_dps,GyroZ_dps,Temp_C
+                </div>
+                <div class="status" id="status"></div>
+            </div>
+            <input type="file" id="fileInput" accept=".csv" />
+        </div>
+        
+        <div class="visualization-3d" id="visualization3d">
+            <div class="info-panel" id="infoPanel">
+                <h3>Real-time Data</h3>
+                <div class="info-row">
+                    <span class="info-label">Time:</span>
+                    <span class="info-value" id="timeValue">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">AccX:</span>
+                    <span class="info-value" id="accX">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">AccY:</span>
+                    <span class="info-value" id="accY">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">AccZ:</span>
+                    <span class="info-value" id="accZ">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">GyroX:</span>
+                    <span class="info-value" id="gyroX">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">GyroY:</span>
+                    <span class="info-value" id="gyroY">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">GyroZ:</span>
+                    <span class="info-value" id="gyroZ">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Temp:</span>
+                    <span class="info-value" id="temp">--</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="charts-container">
+            <div class="chart-panel">
+                <div class="chart-title">Acceleration (g)</div>
+                <div class="chart-container">
+                    <canvas id="accChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-panel">
+                <div class="chart-title">Angular Velocity (°/s)</div>
+                <div class="chart-container">
+                    <canvas id="gyroChart"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button class="btn primary" id="playBtn" disabled>Play</button>
+            <button class="btn" id="pauseBtn" disabled>Pause</button>
+            <button class="btn" id="resetBtn" disabled>Reset</button>
+            <div class="slider-container">
+                <label>Speed:</label>
+                <input type="range" class="slider" id="speedSlider" min="0.1" max="5" step="0.1" value="1">
+                <span class="speed-value" id="speedValue">1.0×</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class IMUVisualizer {
+            constructor() {
+                this.data = [];
+                this.currentIndex = 0;
+                this.isPlaying = false;
+                this.animationId = null;
+                this.speed = 1;
+                this.lastTime = 0;
+                
+                this.initializeThreeJS();
+                this.initializeCharts();
+                this.initializeEventListeners();
+                
+                // Sample data for testing
+                this.loadSampleData();
+            }
+            
+            initializeThreeJS() {
+                const container = document.getElementById('visualization3d');
+                
+                // Scene setup
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0xffffff);
+                
+                // Camera
+                this.camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight, 0.1, 1000);
+                this.camera.position.set(4, 4, 4);
+                this.camera.lookAt(0, 0, 0);
+                
+                // Renderer
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(container.clientWidth, container.clientHeight);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                container.appendChild(this.renderer.domElement);
+                
+                // Lighting
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+                this.scene.add(ambientLight);
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                directionalLight.position.set(10, 10, 5);
+                directionalLight.castShadow = true;
+                this.scene.add(directionalLight);
+                
+                // IMU Cube with distinct faces
+                const geometry = new THREE.BoxGeometry(2, 1, 3);
+                const materials = [
+                    new THREE.MeshLambertMaterial({ color: 0x666666 }), // Right - Dark Gray
+                    new THREE.MeshLambertMaterial({ color: 0x999999 }), // Left - Medium Gray  
+                    new THREE.MeshLambertMaterial({ color: 0x2da44e }), // Top - Green (Y+)
+                    new THREE.MeshLambertMaterial({ color: 0xcccccc }), // Bottom - Light Gray
+                    new THREE.MeshLambertMaterial({ color: 0x0969da }), // Front - Blue (Z+)
+                    new THREE.MeshLambertMaterial({ color: 0xd73a49 })  // Back - Red (Z-)
+                ];
+                
+                this.imuCube = new THREE.Mesh(geometry, materials);
+                this.imuCube.castShadow = true;
+                this.scene.add(this.imuCube);
+                
+                // Reference axes - subtle
+                const axesHelper = new THREE.AxesHelper(2.5);
+                axesHelper.material.transparent = true;
+                axesHelper.material.opacity = 0.6;
+                this.scene.add(axesHelper);
+                
+                // Ground grid
+                const gridHelper = new THREE.GridHelper(8, 16, 0xcccccc, 0xeeeeee);
+                gridHelper.position.y = -2;
+                this.scene.add(gridHelper);
+                
+                // Initial render
+                this.renderer.render(this.scene, this.camera);
+                
+                // Handle resize
+                window.addEventListener('resize', () => this.onWindowResize());
+            }
+            
+            initializeCharts() {
+                const chartOptions = {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            grid: { 
+                                color: '#f0f0f0',
+                                lineWidth: 1
+                            },
+                            ticks: { 
+                                color: '#656d76',
+                                font: { size: 11 }
+                            }
+                        },
+                        x: {
+                            grid: { 
+                                color: '#f0f0f0',
+                                lineWidth: 1
+                            },
+                            ticks: { 
+                                color: '#656d76',
+                                font: { size: 11 }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            labels: { 
+                                color: '#24292f',
+                                font: { size: 12 },
+                                usePointStyle: true,
+                                pointStyle: 'line'
+                            }
+                        }
+                    },
+                    elements: {
+                        point: {
+                            radius: 0
+                        },
+                        line: {
+                            borderWidth: 1.5
+                        }
+                    }
+                };
+                
+                // Acceleration Chart
+                const accCtx = document.getElementById('accChart').getContext('2d');
+                this.accChart = new Chart(accCtx, {
+                    type: 'line',
+                    data: {
+                        labels: [],
+                        datasets: [
+                            {
+                                label: 'X',
+                                data: [],
+                                borderColor: '#d73a49',
+                                backgroundColor: 'rgba(215, 58, 73, 0.1)',
+                                tension: 0.1
+                            },
+                            {
+                                label: 'Y',
+                                data: [],
+                                borderColor: '#2da44e',
+                                backgroundColor: 'rgba(45, 164, 78, 0.1)',
+                                tension: 0.1
+                            },
+                            {
+                                label: 'Z',
+                                data: [],
+                                borderColor: '#0969da',
+                                backgroundColor: 'rgba(9, 105, 218, 0.1)',
+                                tension: 0.1
+                            }
+                        ]
+                    },
+                    options: chartOptions
+                });
+                
+                // Gyroscope Chart
+                const gyroCtx = document.getElementById('gyroChart').getContext('2d');
+                this.gyroChart = new Chart(gyroCtx, {
+                    type: 'line',
+                    data: {
+                        labels: [],
+                        datasets: [
+                            {
+                                label: 'X',
+                                data: [],
+                                borderColor: '#d73a49',
+                                backgroundColor: 'rgba(215, 58, 73, 0.1)',
+                                tension: 0.1
+                            },
+                            {
+                                label: 'Y',
+                                data: [],
+                                borderColor: '#2da44e',
+                                backgroundColor: 'rgba(45, 164, 78, 0.1)',
+                                tension: 0.1
+                            },
+                            {
+                                label: 'Z',
+                                data: [],
+                                borderColor: '#0969da',
+                                backgroundColor: 'rgba(9, 105, 218, 0.1)',
+                                tension: 0.1
+                            }
+                        ]
+                    },
+                    options: chartOptions
+                });
+            }
+            
+            initializeEventListeners() {
+                const fileUpload = document.getElementById('fileUpload');
+                const fileInput = document.getElementById('fileInput');
+                const playBtn = document.getElementById('playBtn');
+                const pauseBtn = document.getElementById('pauseBtn');
+                const resetBtn = document.getElementById('resetBtn');
+                const speedSlider = document.getElementById('speedSlider');
+                const speedValue = document.getElementById('speedValue');
+                
+                // File upload
+                fileUpload.addEventListener('click', () => fileInput.click());
+                fileUpload.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    fileUpload.classList.add('dragover');
+                });
+                fileUpload.addEventListener('dragleave', () => {
+                    fileUpload.classList.remove('dragover');
+                });
+                fileUpload.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    fileUpload.classList.remove('dragover');
+                    const files = e.dataTransfer.files;
+                    if (files.length > 0) {
+                        this.loadCSVFile(files[0]);
+                    }
+                });
+                
+                fileInput.addEventListener('change', (e) => {
+                    if (e.target.files.length > 0) {
+                        this.loadCSVFile(e.target.files[0]);
+                    }
+                });
+                
+                // Controls
+                playBtn.addEventListener('click', () => this.play());
+                pauseBtn.addEventListener('click', () => this.pause());
+                resetBtn.addEventListener('click', () => this.reset());
+                
+                speedSlider.addEventListener('input', (e) => {
+                    this.speed = parseFloat(e.target.value);
+                    speedValue.textContent = `${this.speed.toFixed(1)}×`;
+                });
+            }
+            
+            loadSampleData() {
+                const sampleData = `Tiempo,AccX_g,AccY_g,AccZ_g,GyroX_dps,GyroY_dps,GyroZ_dps,Temp_C
+5,0.078751,0.132675,1.001925,1.19,0.805,-0.875,22.59765625
+6,0.077714,0.131577,1.0016809999999998,1.23375,0.98875,-0.7175,22.59765625
+7,0.07753099999999999,0.130418,1.001925,1.25125,1.16375,-0.90125,22.59765625
+8,0.077958,0.129991,1.002962,1.365,1.225,-0.83125,22.59765625`;
+                
+                this.parseCSVData(sampleData);
+                document.getElementById('status').textContent = 'Sample data loaded';
+                document.getElementById('status').className = 'status success';
+            }
+            
+            loadCSVFile(file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    this.parseCSVData(e.target.result);
+                    document.getElementById('status').textContent = `${file.name} loaded successfully`;
+                    document.getElementById('status').className = 'status success';
+                };
+                reader.readAsText(file);
+            }
+            
+            parseCSVData(csvText) {
+                const lines = csvText.trim().split('\n');
+                const headers = lines[0].split(',');
+                
+                this.data = [];
+                for (let i = 1; i < lines.length; i++) {
+                    const values = lines[i].split(',');
+                    if (values.length === headers.length) {
+                        this.data.push({
+                            time: parseFloat(values[0]),
+                            accX: parseFloat(values[1]),
+                            accY: parseFloat(values[2]),
+                            accZ: parseFloat(values[3]),
+                            gyroX: parseFloat(values[4]),
+                            gyroY: parseFloat(values[5]),
+                            gyroZ: parseFloat(values[6]),
+                            temp: parseFloat(values[7])
+                        });
+                    }
+                }
+                
+                this.currentIndex = 0;
+                this.updateCharts();
+                this.updateUI();
+                this.enableControls();
+            }
+            
+            enableControls() {
+                document.getElementById('playBtn').disabled = false;
+                document.getElementById('resetBtn').disabled = false;
+            }
+            
+            play() {
+                if (!this.data.length) return;
+                
+                this.isPlaying = true;
+                document.getElementById('playBtn').disabled = true;
+                document.getElementById('pauseBtn').disabled = false;
+                this.lastTime = performance.now();
+                this.animate();
+            }
+            
+            pause() {
+                this.isPlaying = false;
+                document.getElementById('playBtn').disabled = false;
+                document.getElementById('pauseBtn').disabled = true;
+                if (this.animationId) {
+                    cancelAnimationFrame(this.animationId);
+                }
+            }
+            
+            reset() {
+                this.pause();
+                this.currentIndex = 0;
+                this.imuCube.rotation.set(0, 0, 0);
+                this.imuCube.position.set(0, 0, 0);
+                this.updateVisualization();
+                this.updateCharts();
+                this.updateUI();
+            }
+            
+            animate() {
+                if (!this.isPlaying) return;
+                
+                const currentTime = performance.now();
+                const deltaTime = (currentTime - this.lastTime) * this.speed;
+                
+                if (deltaTime > 100) {
+                    if (this.currentIndex < this.data.length - 1) {
+                        this.currentIndex++;
+                        this.updateVisualization();
+                        this.updateCharts();
+                        this.updateUI();
+                        this.lastTime = currentTime;
+                    } else {
+                        this.pause();
+                    }
+                }
+                
+                this.animationId = requestAnimationFrame(() => this.animate());
+            }
+            
+            updateVisualization() {
+                if (!this.data.length || this.currentIndex >= this.data.length) return;
+                
+                const currentData = this.data[this.currentIndex];
+                
+                // Update IMU cube rotation based on gyroscope data
+                const scale = 0.008;
+                this.imuCube.rotation.x += currentData.gyroX * scale;
+                this.imuCube.rotation.y += currentData.gyroY * scale;
+                this.imuCube.rotation.z += currentData.gyroZ * scale;
+                
+                // Subtle movement based on acceleration
+                this.imuCube.position.x = currentData.accX * 0.3;
+                this.imuCube.position.y = currentData.accY * 0.3;
+                this.imuCube.position.z = currentData.accZ * 0.3;
+                
+                this.renderer.render(this.scene, this.camera);
+            }
+            
+            updateCharts() {
+                if (!this.data.length) return;
+                
+                const maxPoints = 50;
+                const startIndex = Math.max(0, this.currentIndex - maxPoints);
+                const endIndex = this.currentIndex + 1;
+                
+                const currentData = this.data.slice(startIndex, endIndex);
+                
+                // Update acceleration chart
+                this.accChart.data.labels = currentData.map(d => d.time.toFixed(1));
+                this.accChart.data.datasets[0].data = currentData.map(d => d.accX);
+                this.accChart.data.datasets[1].data = currentData.map(d => d.accY);
+                this.accChart.data.datasets[2].data = currentData.map(d => d.accZ);
+                this.accChart.update('none');
+                
+                // Update gyroscope chart
+                this.gyroChart.data.labels = currentData.map(d => d.time.toFixed(1));
+                this.gyroChart.data.datasets[0].data = currentData.map(d => d.gyroX);
+                this.gyroChart.data.datasets[1].data = currentData.map(d => d.gyroY);
+                this.gyroChart.data.datasets[2].data = currentData.map(d => d.gyroZ);
+                this.gyroChart.update('none');
+            }
+            
+            updateUI() {
+                if (!this.data.length || this.currentIndex >= this.data.length) return;
+                
+                const currentData = this.data[this.currentIndex];
+                
+                document.getElementById('timeValue').textContent = `${currentData.time.toFixed(1)}s`;
+                document.getElementById('accX').textContent = `${currentData.accX.toFixed(3)}g`;
+                document.getElementById('accY').textContent = `${currentData.accY.toFixed(3)}g`;
+                document.getElementById('accZ').textContent = `${currentData.accZ.toFixed(3)}g`;
+                document.getElementById('gyroX').textContent = `${currentData.gyroX.toFixed(2)}°/s`;
+                document.getElementById('gyroY').textContent = `${currentData.gyroY.toFixed(2)}°/s`;
+                document.getElementById('gyroZ').textContent = `${currentData.gyroZ.toFixed(2)}°/s`;
+                document.getElementById('temp').textContent = `${currentData.temp.toFixed(2)}°C`;
+            }
+            
+            onWindowResize() {
+                const container = document.getElementById('visualization3d');
+                this.camera.aspect = container.clientWidth / container.clientHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(container.clientWidth, container.clientHeight);
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+        
+        // Initialize the visualizer
+        window.addEventListener('load', () => {
+            new IMUVisualizer();
+        });
+    </script>
+</body>
+</html>
