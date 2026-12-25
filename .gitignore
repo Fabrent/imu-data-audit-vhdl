@@ -1,14 +1,26 @@
+# Python
 __pycache__/
 *.pyc
 .venv/
-.DS_Store
 .env
+
+# Operating system
+.DS_Store
+
+# GHDL outputs (simulate.sh)
 work-obj*.cf
+*.o
 tb
+sim.log
+
+# Local exports and checks
 rebuilt.csv
-data/kitti/
-work_dirs/
-*.pth
+.browser-check/
+.media-frames/
+*.tmp.gif
+node_modules/
+
+# Lab artefacts that are not part of this repository
 *.bit
 *.vi
 *.xpr

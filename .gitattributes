@@ -1,0 +1,3 @@
+# Keep every file byte-exact on checkout on every platform (no line-ending conversion):
+# the tests pin SHA-256 hashes of the original data and HDL files and rebuild index.html.
+* -text

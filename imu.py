@@ -1,4 +1,8 @@
-"""Inspect historical WSEN-ISDS samples or decode a new 18-byte lab packet."""
+"""Check the recorded WSEN-ISDS capture 06 and decode packets in the reconstructed 18-byte format.
+
+The A5 5A packet layout belongs to the reconstructed VHDL design in hdl/. It was written later and
+was never used to record capture 06; the historical framing is unknown.
+"""
 
 import csv, math, struct
 from pathlib import Path
@@ -40,7 +44,8 @@ def read(path, cast):
 def verified():
     raw = read(ROOT / "data/raw_06.csv", int)
     reference = read(ROOT / "data/datos_sensores_completos.csv", float)
-    # The historical converter treated the first data row as a header.
+    # Raw data rows 1 and 2 are identical and the historical CSV starts at raw row 2
+    # (converted row r = raw row r + 1). Why the converter skipped the first record is unknown.
     first = next(raw)
     for line, (source, target) in enumerate(zip(raw, reference, strict=True), start=2):
         if line == 2 and first != source:

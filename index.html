@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Six-axis motion | FPGA sensor lab</title>
+    <title>6-axis IMU data audit and 3D tilt viewer | WSEN-ISDS capture 06</title>
     <style>
       :root {
         color-scheme: dark;
@@ -422,20 +422,20 @@
       </header>
       <div class="hero">
         <div class="intro">
-          <div class="tag">FPGA &nbsp; / &nbsp; WSEN-ISDS</div>
+          <div class="tag">WSEN-ISDS &nbsp; / &nbsp; Capture 06</div>
           <h1>Six axes.<br /><em>One capture.</em></h1>
           <p>
-            Inspect a moving sensor board, trace its raw counts into physical units and see where the sample
-            counter breaks continuity.
+            Replay recorded counts on a schematic board, check their conversion to physical units and see
+            where the recorded counter (Tiempo) breaks continuity.
           </p>
           <div class="stats">
             <div><b>16,593</b><small>Verified rows</small></div>
             <div><b>6</b><small>Motion axes</small></div>
-            <div><b>14</b><small>Reversals</small></div>
+            <div><b>14</b><small>Counter reversals</small></div>
           </div>
         </div>
         <div class="scene">
-          <span class="overlay">3D SCHEMATIC &nbsp; / &nbsp; TILT ONLY</span
+          <span class="overlay">3D SCHEMATIC &nbsp; / &nbsp; TILT ESTIMATE, NOT GROUND TRUTH &nbsp; / &nbsp; YAW FIXED AT 0°</span
           ><canvas id="scene" tabindex="0" aria-label="Rotatable IMU board showing estimated tilt"></canvas>
           <div class="row">
             <small>Drag to orbit · Arrow keys to rotate</small>
@@ -488,17 +488,23 @@
           <button id="download">Export window ↓</button>
         </div>
         <p class="fine">
-          Tilt uses the local acceleration direction over up to 15 rows. Dynamic acceleration can distort
-          it. Yaw is fixed at zero. Playback follows row order and is independent of the recorded counter.
+          Tilt is the direction of the mean acceleration over a centred window of up to 15 rows (7 before
+          and 7 after the cursor, fewer at the ends): roll = atan2(ȳ, z̄), pitch = atan2(−x̄, √(ȳ² + z̄²)),
+          yaw fixed at 0°. It assumes gravity dominates, has no outlier rejection (the corrupted record at row
+          13,368 shifts pitch by about 7°) and roll is ill-conditioned when |pitch| nears 90°. It is not a
+          reference orientation. Playback follows row order, not the recorded counter. Row = converted row;
+          raw row = row + 1. Temperature dip jumps to row 13,368; the other record below 20 °C is row 14,069.
+          Next reversal stops on the row where the counter decreases; for 13 of the 14 reversals the
+          out-of-context record is that row or the row before.
         </p>
       </article>
       <article id="method">
         <div class="kicker">02 &nbsp; / &nbsp; From register to reading</div>
         <h2>Inspect the selected sample</h2>
         <p>
-          Every row links a sensor count to its engineering value. The packet below is generated for the
-          reconstructed design. It illustrates the wire format independently of the original LabVIEW
-          capture.
+          Every row links a recorded count to its engineering value. The packet below is an example in the
+          reconstructed 18-byte format, re-encoded from this row's recorded counts. Capture 06 was never
+          transmitted in this format; its historical framing is unknown.
         </p>
         <div id="packet"></div>
         <div class="scroll">
@@ -506,7 +512,7 @@
             <thead>
               <tr>
                 <th>Channel</th>
-                <th>Bytes · LE</th>
+                <th>Bytes · LE (reconstructed format)</th>
                 <th>Count</th>
                 <th>Conversion</th>
                 <th>Reading</th>
@@ -516,8 +522,9 @@
           </table>
         </div>
         <p class="fine">
-          The 18-byte frame starts with A5 5A. The next two bytes hold an unsigned counter. Seven signed
-          16-bit words follow, low byte first. The frame example reuses the recorded counter.
+          Reconstructed format: A5 5A sync, the recorded counter as an unsigned 16-bit word, then seven signed
+          16-bit words, all low byte first. Readings are recomputed from the counts and equal the historical
+          CSV within 1e-10.
         </p>
       </article>
       <div class="grid" id="evidence">
@@ -525,13 +532,14 @@
           <div class="kicker">03 &nbsp; / &nbsp; Digital design</div>
           <h2>What the bench checks</h2>
           <p>
-            At a 12 MHz design clock, 60 cycles per half-period produce a 100 kHz SPI clock. The reader
-            writes six setup words, then reads 14 registers per sweep. UART sends each frame in about 1.56
-            ms.
+            In the reconstructed VHDL design, a 12 MHz clock and 60 cycles per half-period give a 100 kHz SPI
+            clock (mode 3). It writes six setup words, then reads 14 registers per sweep. The UART (104 clocks
+            per bit, about 115,385 baud) sends each 18-byte frame in about 1.56 ms of the 10 ms frame period.
           </p>
           <div class="note">
-            GHDL simulation checks 34 SPI transactions and 36 UART bytes across two frames. Board timing and
-            wiring still need physical testing.
+            The testbench asserts 34 SPI command words and 36 UART bytes across two frames. Its device model
+            echoes the command byte, so register values and signs are not exercised. Simulation only: never
+            run on hardware and not used to record capture 06.
           </div>
         </article>
         <article>
@@ -539,8 +547,12 @@
           <h2>Count the discontinuities</h2>
           <div id="quality"></div>
           <p class="fine">
-            The first duplicated raw sample is excluded to match the historical CSV. All remaining rows are
-            preserved. Repeated counts alone do not prove packet loss.
+            The raw file has 16,594 rows. Its first record is repeated and the historical CSV starts at raw
+            row 2, which leaves 16,593 rows; none is removed here. 7,911 rows repeat the previous record
+            exactly (8,682 distinct records). 13 of the 14 reversals come from a single out-of-context
+            record and one (row 4,236) starts a second pass through the counter values 0x0B00–0x0BFF,
+            while 0x0A00–0x0AFF never occur. This is consistent with record or framing errors upstream;
+            the mechanism is not established.
           </p>
         </article>
       </div>
@@ -853,9 +865,11 @@
         $("meta").textContent =
           "Row " +
           (idx + 1) +
-          " / 16593   •   Tick " +
+          " / 16593 (raw row " +
+          (idx + 2) +
+          " / 16594)   •   Counter " +
           data[idx][0] +
-          "   •   Δ " +
+          "   •   Δcounter " +
           (idx ? data[idx][0] - data[idx - 1][0] : "—");
       }
       function decode() {
@@ -892,7 +906,11 @@
         roll = Math.atan2(sum[1], sum[2]);
         pitch = Math.atan2(-sum[0], Math.hypot(sum[1], sum[2]));
         $("angle").textContent =
-          "Roll " + fmt((roll * 180) / pi, 1) + "°  ·  Pitch " + fmt((pitch * 180) / pi, 1) + "°";
+          "Tilt from mean acceleration (≤ 15 rows, centred) · Roll " +
+          fmt((roll * 180) / pi, 1) +
+          "°  ·  Pitch " +
+          fmt((pitch * 180) / pi, 1) +
+          "°";
         draw();
         drawPlot();
         decode();
