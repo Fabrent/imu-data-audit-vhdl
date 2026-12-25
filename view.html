@@ -1,46 +1,990 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IMU lab · Engineering study</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f1f3f5;color:#142938;font:16px/1.5 system-ui}main{max-width:1080px;padding:4vw;margin:auto}header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{font:600 12px monospace;letter-spacing:1.5px;border-bottom:1px solid #bac8d0;padding-bottom:18px}h1{font-size:clamp(34px,5vw,56px);letter-spacing:-.05em;line-height:1.05;margin:36px 0 12px}p,small{color:#486273}p{margin:0 0 22px}button,select{font:inherit;background:white;border:1px solid #b1c2cb;border-radius:6px;padding:9px;color:inherit;max-width:100%}button{background:#087469;color:white;cursor:pointer;min-width:94px}article{background:white;border-radius:14px;padding:clamp(15px,3vw,30px);margin:18px 0;box-shadow:0 3px 8px #18394a08}section{background:#102e40;color:#fff;padding:22px;border-radius:12px;margin:18px 0}section small{color:#bdd3df;display:block}strong{font-variant-numeric:tabular-nums;font-size:clamp(22px,3vw,34px);letter-spacing:-.04em}b{color:#067769}svg{width:100%;display:block}input{width:100%;accent-color:#077568}footer{font-size:13px;color:#516675;margin-top:24px}label{font-size:14px}a{color:inherit}select{font-size:15px}#chart{margin:20px 0}
-</style><main><header><span>ENGINEERING STUDIES</span><span>SENSOR SYSTEMS</span></header>
-<script>
-const $=id=>document.getElementById(id);
-const cards=items=>$('stats').innerHTML=items.map(([a,b])=>'<div><small>'+a+'</small><strong>'+b+'</strong></div>').join('');
-</script>
-<h1>Inside an IMU capture</h1><p>WSEN-ISDS &nbsp; / &nbsp; Cmod A7-35T &nbsp; · &nbsp; 16,593 recorded samples in acquisition order</p>
-<div class="row"><select id="signal" aria-label="Signal"><option value="1">Acceleration · g</option><option value="4" selected>Angular rate · °/s</option><option value="7">Temperature · °C</option></select>
-<select id="zoom" aria-label="Window"><option value="600">600 samples</option><option value="2000">2,000 samples</option><option value="16593">Full capture</option></select>
-<button id="play">Play</button></div><section id="stats"></section>
-<article><div class="row"><b id="heading"></b><small id="legend"></small></div><div id="chart"></div>
-<input type="range" min="0" max="16592" value="8000" id="cursor" aria-label="Sample">
-<div class="row"><small id="tick"></small><small>Drag to inspect · playback at 200 rows/s</small></div></article>
-<footer>Counter audit &nbsp; / &nbsp; 7,938 repeats · 14 reversals · 1,476 forward jumps greater than one tick. The horizontal axis is sample index, not elapsed time. No smoothing or time repair.</footer></main>
-<script>
-const data=CAPTURE,colors=['#067769','#e07338','#6560af'];
-let timer;
-function refresh(){
- const i=+$('cursor').value,off=+$('signal').value,n=+$('zoom').value;
- const first=Math.max(0,Math.min(i-Math.floor(n/2),data.length-n)),end=first+n;
- const axes=off===7?['Temp']:['X','Y','Z'],slice=data.slice(first,end);
- cards(axes.map((a,j)=>[a,data[i][off+j].toFixed(4)]).concat([['Row',(i+1).toLocaleString('en-US')]]));
- $('heading').textContent='Rows '+(first+1)+' – '+end;
- $('legend').innerHTML=axes.map((a,j)=>'<span style="color:'+colors[j]+'">● '+a+'</span>').join(' &nbsp; ');
- let vals=slice.flatMap(r=>r.slice(off,off+axes.length)),lo=Math.min(...vals),hi=Math.max(...vals);
- if(hi===lo){lo--;hi++}
- const x=j=>72+792*j/(n-1),y=v=>18+218*(hi-v)/(hi-lo);
- let svg='<svg viewBox="0 0 880 270" role="img" aria-label="Recorded signal">';
- for(let k=0;k<5;k++){
-  const v=lo+(hi-lo)*k/4;
-  svg+='<path d="M72 '+y(v)+'h792" stroke="#d7e1e6"/><text x="64" y="'+(y(v)+5)+'" text-anchor="end" fill="#426073" font-size="14">'+v.toFixed(2)+'</text>';
- }
- axes.forEach((a,j)=>{
-  svg+='<polyline stroke="'+colors[j]+'" stroke-width="1.5" fill="none" points="'+slice.map((r,k)=>x(k).toFixed(2)+','+y(r[off+j]).toFixed(2)).join(' ')+'"/>';
- });
- $('chart').innerHTML=svg+'<path stroke="#102e40" stroke-dasharray="4 3" d="M'+x(i-first)+' 10v238"/></svg>';
- $('tick').textContent='Counter '+data[i][0]+' · Δ '+(i?data[i][0]-data[i-1][0]:'—');
-}
-function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
-$('play').onclick=()=>{if(timer)return stop();$('play').textContent='Pause';if(+$('cursor').value===data.length-1)$('cursor').value=0;
-timer=setInterval(()=>{let i=Math.min(+$('cursor').value+20,data.length-1);$('cursor').value=i;refresh();if(i===data.length-1)stop()},100)};
-document.querySelectorAll('select,input').forEach(el=>el.oninput=refresh);refresh();
-</script></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Six-axis motion | FPGA sensor lab</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #090f18;
+        --card: #101a28;
+        --line: #25354a;
+        --sub: #a4b4c9;
+        --a: #5ee5c1;
+        --b: #ffb36b;
+        --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: #f0f5ff;
+        font:
+          16px/1.53 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Arial,
+          sans-serif;
+      }
+      main {
+        width: min(1200px, 93%);
+        margin: auto;
+      }
+      header,
+      footer,
+      .row,
+      .tabs,
+      .legend {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header,
+      footer,
+      .row {
+        justify-content: space-between;
+      }
+      header {
+        height: 68px;
+        border-bottom: 1px solid var(--line);
+        font: 12px var(--mono);
+        letter-spacing: 1px;
+      }
+      header b {
+        color: var(--a);
+        font-size: 13px;
+      }
+      header span {
+        color: var(--sub);
+      }
+      nav {
+        display: flex;
+        gap: 24px;
+      }
+      a {
+        color: var(--sub);
+        text-decoration: none;
+      }
+      a:hover {
+        color: var(--a);
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: 39% 61%;
+        align-items: center;
+        padding: 24px 0 18px;
+      }
+      .intro {
+        z-index: 1;
+      }
+      .tag,
+      .kicker,
+      small,
+      code,
+      .mono {
+        font: 12px/1.5 var(--mono);
+        color: var(--sub);
+      }
+      .tag,
+      .kicker {
+        text-transform: uppercase;
+        letter-spacing: 1.55px;
+        color: var(--a);
+        font-weight: bold;
+      }
+      .tag:before {
+        content: "";
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--a);
+        margin: 0 10px 1px 0;
+        box-shadow: 0 0 14px var(--a);
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(43px, 5vw, 73px);
+        line-height: 1.01;
+        letter-spacing: -0.061em;
+        margin: 19px 0;
+      }
+      em {
+        font-style: normal;
+        color: var(--a);
+      }
+      p {
+        color: #b4c3d6;
+        max-width: 72ch;
+      }
+      .intro p {
+        max-width: 400px;
+        font-size: 17px;
+      }
+      .stats {
+        display: flex;
+        gap: 32px;
+        margin-top: 27px;
+      }
+      .stats b {
+        font-size: clamp(24px, 2.4vw, 36px);
+        letter-spacing: -0.04em;
+        display: block;
+        line-height: 1.25;
+      }
+      .stats small {
+        font-size: 11px;
+      }
+      .scene {
+        position: relative;
+        background: radial-gradient(ellipse, #16304b66, transparent 71%);
+        min-width: 0;
+      }
+      .scene canvas {
+        width: 100%;
+        height: clamp(330px, 31vw, 440px);
+        display: block;
+        touch-action: none;
+        cursor: grab;
+      }
+      .scene canvas:active {
+        cursor: grabbing;
+      }
+      .scene .row {
+        padding: 0 8px;
+      }
+      .overlay {
+        position: absolute;
+        top: 7px;
+        right: 9px;
+        color: var(--sub);
+        font: 11px var(--mono);
+        pointer-events: none;
+      }
+      article {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--card);
+        padding: clamp(16px, 2.2vw, 30px);
+        margin: 0 0 20px;
+        min-width: 0;
+      }
+      h2 {
+        font-size: clamp(22px, 2.3vw, 31px);
+        line-height: 1.2;
+        letter-spacing: -0.04em;
+        margin: 6px 0 12px;
+      }
+      h3 {
+        font-size: 19px;
+        letter-spacing: -0.02em;
+        margin: 5px 0;
+      }
+      button,
+      select {
+        cursor: pointer;
+        background: #162334;
+        border: 1px solid #34455d;
+        padding: 9px 13px;
+        color: #deebff;
+        font: 500 13px/1.3 inherit;
+        font-family: inherit;
+        border-radius: 7px;
+        max-width: 100%;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--a);
+      }
+      button.on,
+      button.primary {
+        color: #07141e;
+        background: var(--a);
+        border-color: var(--a);
+        font-weight: 700;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 3px;
+      }
+      .tabs {
+        gap: 7px;
+      }
+      .tabs button {
+        font-size: 13px;
+      }
+      small {
+        display: block;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+      .fine {
+        font-size: 13px;
+        color: var(--sub);
+        margin-top: 14px;
+      }
+      .rule {
+        height: 1px;
+        background: var(--line);
+        margin: 20px 0;
+      }
+      footer {
+        padding: 14px 0 38px;
+        color: var(--sub);
+        font: 12px var(--mono);
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        text-align: right;
+        border-bottom: 1px solid var(--line);
+        padding: 12px 10px;
+        white-space: nowrap;
+      }
+      th {
+        font: 11px var(--mono);
+        color: var(--sub);
+        text-transform: uppercase;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      .pos {
+        color: #5ce5bf;
+      }
+      .neg {
+        color: #ffac84;
+      }
+      code {
+        color: var(--a);
+        overflow-wrap: anywhere;
+      }
+      input {
+        accent-color: var(--a);
+      }
+      .note {
+        border-left: 2px solid var(--a);
+        padding-left: 16px;
+        font-size: 14px;
+        margin: 17px 0 0;
+        color: #cedbed;
+      }
+      @media (max-width: 850px) {
+        .hero,
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .grid {
+          gap: 0;
+        }
+        .hero {
+          gap: 15px;
+        }
+        .intro p {
+          max-width: none;
+        }
+        h1 {
+          font-size: 46px;
+        }
+        .stats {
+          margin-top: 16px;
+        }
+        .scene canvas {
+          height: 320px;
+        }
+        header {
+          height: auto;
+          min-height: 60px;
+        }
+        nav {
+          gap: 10px;
+          font-size: 11px;
+        }
+        header span {
+          display: none;
+        }
+        .scene .row {
+          padding: 0;
+        }
+        main {
+          width: 92%;
+        }
+        .tabs {
+          gap: 6px;
+        }
+        .scene small {
+          font-size: 10px;
+        }
+        .intro p {
+          font-size: 15px;
+        }
+      }
+      @media (max-width: 480px) {
+        .scene canvas {
+          height: 270px;
+        }
+        h1 {
+          font-size: 40px;
+        }
+        header b {
+          font-size: 11px;
+        }
+        .tabs button,
+        button,
+        select {
+          font-size: 12px;
+          padding: 8px;
+        }
+        article {
+          padding: 15px;
+        }
+        .stats {
+          gap: 22px;
+        }
+        .stats small {
+          font-size: 10px;
+        }
+      }
+      #plot {
+        display: block;
+        width: 100%;
+        height: 220px;
+        cursor: crosshair;
+        margin: 10px 0 0;
+      }
+      #seek {
+        width: 100%;
+        margin: 12px 0;
+      }
+      #packet {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 19px 0;
+      }
+      #packet span {
+        background: #19283b;
+        border: 1px solid #304358;
+        border-radius: 5px;
+        font: 14px var(--mono);
+        padding: 8px;
+      }
+      .legend {
+        font: 14px var(--mono);
+      }
+      .bar {
+        background: #243247;
+        height: 5px;
+        border-radius: 3px;
+        margin: 5px 0 13px;
+      }
+      .bar div {
+        height: 100%;
+        border-radius: 3px;
+        background: var(--a);
+      }
+      #quality {
+        font-size: 14px;
+      }
+      #quality b {
+        font: 14px var(--mono);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div><b>◩ &nbsp; FIELD NOTES</b><span> &nbsp; / &nbsp; INERTIAL SENSING</span></div>
+        <nav><a href="#lab">Explorer</a><a href="#method">Method</a><a href="#evidence">Evidence</a></nav>
+      </header>
+      <div class="hero">
+        <div class="intro">
+          <div class="tag">FPGA &nbsp; / &nbsp; WSEN-ISDS</div>
+          <h1>Six axes.<br /><em>One capture.</em></h1>
+          <p>
+            Inspect a moving sensor board, trace its raw counts into physical units and see where the sample
+            counter breaks continuity.
+          </p>
+          <div class="stats">
+            <div><b>16,593</b><small>Verified rows</small></div>
+            <div><b>6</b><small>Motion axes</small></div>
+            <div><b>14</b><small>Reversals</small></div>
+          </div>
+        </div>
+        <div class="scene">
+          <span class="overlay">3D SCHEMATIC &nbsp; / &nbsp; TILT ONLY</span
+          ><canvas id="scene" tabindex="0" aria-label="Rotatable IMU board showing estimated tilt"></canvas>
+          <div class="row">
+            <small>Drag to orbit · Arrow keys to rotate</small>
+            <div class="tabs">
+              <button id="minus" aria-label="Zoom out">−</button
+              ><button id="plus" aria-label="Zoom in">+</button><button id="home">Reset view</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <article id="lab">
+        <div class="row">
+          <div>
+            <div class="kicker">01 &nbsp; / &nbsp; Signal playback</div>
+            <h2>Capture 06</h2>
+          </div>
+          <div class="tabs">
+            <button class="primary" id="play">▶ Play</button
+            ><select id="rate" aria-label="Rows per second">
+              <option value="50">50 rows/s</option>
+              <option selected value="200">200 rows/s</option>
+              <option value="500">500 rows/s</option></select
+            ><select id="signal" aria-label="Signal">
+              <option value="4">Angular rate · °/s</option>
+              <option value="1">Acceleration · g</option>
+              <option value="7">Temperature · °C</option></select
+            ><select id="window" aria-label="Window">
+              <option value="400">400 rows</option>
+              <option selected value="2200">2,200 rows</option>
+              <option value="16593">Full capture</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div id="legend" class="legend"></div>
+          <small id="meta"></small>
+        </div>
+        <canvas id="plot" aria-label="Measurements by row with cursor"></canvas>
+        <input type="range" min="0" max="16592" value="2459" id="seek" aria-label="Acquisition row" />
+        <div class="row">
+          <small id="angle"></small><small>Click a trace to inspect · Drag slider to seek</small>
+        </div>
+        <div class="rule"></div>
+        <div class="row">
+          <div class="tabs" id="jump">
+            <button data-i="420">Rest</button><button data-i="2600">Pitch motion</button
+            ><button data-i="8288">Roll motion</button><button data-i="13368">Temperature dip</button
+            ><button id="anomaly">Next reversal →</button>
+          </div>
+          <button id="download">Export window ↓</button>
+        </div>
+        <p class="fine">
+          Tilt uses the local acceleration direction over up to 15 rows. Dynamic acceleration can distort
+          it. Yaw is fixed at zero. Playback follows row order and is independent of the recorded counter.
+        </p>
+      </article>
+      <article id="method">
+        <div class="kicker">02 &nbsp; / &nbsp; From register to reading</div>
+        <h2>Inspect the selected sample</h2>
+        <p>
+          Every row links a sensor count to its engineering value. The packet below is generated for the
+          reconstructed design. It illustrates the wire format independently of the original LabVIEW
+          capture.
+        </p>
+        <div id="packet"></div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Channel</th>
+                <th>Bytes · LE</th>
+                <th>Count</th>
+                <th>Conversion</th>
+                <th>Reading</th>
+              </tr>
+            </thead>
+            <tbody id="decoded"></tbody>
+          </table>
+        </div>
+        <p class="fine">
+          The 18-byte frame starts with A5 5A. The next two bytes hold an unsigned counter. Seven signed
+          16-bit words follow, low byte first. The frame example reuses the recorded counter.
+        </p>
+      </article>
+      <div class="grid" id="evidence">
+        <article>
+          <div class="kicker">03 &nbsp; / &nbsp; Digital design</div>
+          <h2>What the bench checks</h2>
+          <p>
+            At a 12 MHz design clock, 60 cycles per half-period produce a 100 kHz SPI clock. The reader
+            writes six setup words, then reads 14 registers per sweep. UART sends each frame in about 1.56
+            ms.
+          </p>
+          <div class="note">
+            GHDL simulation checks 34 SPI transactions and 36 UART bytes across two frames. Board timing and
+            wiring still need physical testing.
+          </div>
+        </article>
+        <article>
+          <div class="kicker">04 &nbsp; / &nbsp; Capture quality</div>
+          <h2>Count the discontinuities</h2>
+          <div id="quality"></div>
+          <p class="fine">
+            The first duplicated raw sample is excluded to match the historical CSV. All remaining rows are
+            preserved. Repeated counts alone do not prove packet loss.
+          </p>
+        </article>
+      </div>
+
+      <footer>
+        <span>INERTIAL SENSING &nbsp; / &nbsp; OFFLINE STUDY</span><a href="#">Back to top ↑</a>
+      </footer>
+    </main>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        fmt = (x, n = 2) => Number(x).toFixed(n),
+        clamp = (v, l, h) => Math.max(l, Math.min(h, v)),
+        pi = Math.PI,
+        cos = Math.cos,
+        sin = Math.sin;
+      const scene = $("scene"),
+        ctx = scene.getContext("2d");
+      let w,
+        h,
+        S,
+        az = 0,
+        el = 0,
+        drag = null,
+        zoom = 1;
+      function size(elm, c) {
+        const d = Math.min(2, window.devicePixelRatio || 1);
+        elm.width = Math.round(elm.clientWidth * d);
+        elm.height = Math.round(elm.clientHeight * d);
+        c.setTransform(d, 0, 0, d, 0, 0);
+      }
+      function resize() {
+        size(scene, ctx);
+        w = scene.clientWidth;
+        h = scene.clientHeight;
+        draw();
+      }
+      function camera(x, y, z) {
+        let a = x * cos(az) - y * sin(az),
+          b = x * sin(az) + y * cos(az);
+        return [w / 2 + S * a, h / 2 + S * (b * sin(el) - z * cos(el)), b * cos(el) + z * sin(el)];
+      }
+      function path(points, fill, stroke, width = 1) {
+        ctx.beginPath();
+        points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        if (fill) {
+          ctx.closePath();
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = width;
+          ctx.stroke();
+        }
+      }
+      function reset() {
+        az = start[0];
+        el = start[1];
+        zoom = 1;
+        draw();
+      }
+      function boot() {
+        scene.onpointerdown = (e) => {
+          drag = [e.clientX, e.clientY, az, el];
+          scene.setPointerCapture(e.pointerId);
+        };
+        scene.onpointermove = (e) => {
+          if (!drag) return;
+          az = drag[2] + (e.clientX - drag[0]) * 0.009;
+          el = clamp(drag[3] + (e.clientY - drag[1]) * 0.009, 0.07, 1.56);
+          draw();
+        };
+        scene.onlostpointercapture = () => (drag = null);
+        scene.onpointerup = () => (drag = null);
+        scene.onpointercancel = () => (drag = null);
+        $("home").onclick = reset;
+        $("plus").onclick = () => {
+          zoom = Math.min(1.75, zoom + 0.15);
+          draw();
+        };
+        $("minus").onclick = () => {
+          zoom = Math.max(0.6, zoom - 0.15);
+          draw();
+        };
+        scene.onkeydown = (e) => {
+          if (!e.key.startsWith("Arrow")) return;
+          e.preventDefault();
+          az += e.key === "ArrowRight" ? 0.12 : e.key === "ArrowLeft" ? -0.12 : 0;
+          el = clamp(el + (e.key === "ArrowUp" ? 0.12 : e.key === "ArrowDown" ? -0.12 : 0), 0.07, 1.56);
+          draw();
+        };
+        az = start[0];
+        el = start[1];
+        resize();
+        window.addEventListener("resize", resize);
+      }
+      function grid(n, z, step = 1) {
+        for (let i = -n; i <= n; i += step) {
+          for (let p of [
+            [
+              [i, -n, z],
+              [i, n, z],
+            ],
+            [
+              [-n, i, z],
+              [n, i, z],
+            ],
+          ])
+            path(
+              p.map((v) => camera(...v)),
+              null,
+              "#6da4c329",
+              0.75,
+            );
+        }
+      }
+      const data = CAPTURE,
+        start = [-0.52, 0.67],
+        ink = ["#61e4c4", "#ffb56f", "#9caeff"],
+        plot = $("plot"),
+        g = plot.getContext("2d");
+      let idx = 2459,
+        roll = 0,
+        pitch = 0,
+        running = false,
+        from = 0,
+        to = 0,
+        frame = 0;
+      const clampIndex = (x) => clamp(Math.round(x), 0, data.length - 1);
+      function draw() {
+        ctx.clearRect(0, 0, w, h);
+        S = Math.min(w / 8.2, h / 5.6) * zoom;
+        grid(5, -1.6);
+        const R = ([x, y, z]) => {
+          let b = y * cos(roll) - z * sin(roll),
+            c = y * sin(roll) + z * cos(roll);
+          return camera(x * cos(pitch) + c * sin(pitch), b, -x * sin(pitch) + c * cos(pitch));
+        };
+        const point = (x, y, z) => R([x, y, z]);
+        const up = point(0, 0, 1)[2] > 0;
+        const line = (a, b, color, width = 1) => path([R(a), R(b)], null, color, width);
+        function circle(x, y, z, r, fill) {
+          path(
+            Array.from({ length: 36 }, (_, k) =>
+              point(x + r * cos((pi * k) / 18), y + r * sin((pi * k) / 18), z),
+            ),
+            fill,
+          );
+        }
+        function box(x, y, z, l, b, t, pal) {
+          let v = [];
+          for (let dz of [0, t])
+            for (let [u, a] of [
+              [-1, -1],
+              [1, -1],
+              [1, 1],
+              [-1, 1],
+            ])
+              v.push(point(x + (u * l) / 2, y + (a * b) / 2, z + dz));
+          let faces = [
+            [0, 1, 2, 3],
+            [0, 1, 5, 4],
+            [1, 2, 6, 5],
+            [2, 3, 7, 6],
+            [3, 0, 4, 7],
+            [4, 5, 6, 7],
+          ];
+          faces
+            .map((a, i) => ({ a: a.map((k) => v[k]), i, d: a.reduce((acc, k) => acc + v[k][2], 0) }))
+            .sort((a, b) => a.d - b.d)
+            .forEach((f) => path(f.a, pal[f.i === 5 ? 0 : f.i === 0 ? 2 : f.i % 2 ? 1 : 2]));
+        }
+        function label(x, y, z, t, sz, color) {
+          let a = point(x, y, z),
+            b = point(x + 1, y, z),
+            c = point(x, y + 1, z);
+          ctx.save();
+          ctx.transform(
+            (b[0] - a[0]) / 100,
+            (b[1] - a[1]) / 100,
+            (c[0] - a[0]) / 100,
+            (c[1] - a[1]) / 100,
+            a[0],
+            a[1],
+          );
+          ctx.fillStyle = color;
+          ctx.font = "bold " + sz + "px monospace";
+          ctx.fillText(t, 0, 0);
+          ctx.restore();
+        }
+        const gold = ["#ffe19a", "#b98546", "#9d692c"],
+          steel = ["#dce4e6", "#8fa8b6", "#71818b"],
+          black = ["#243346", "#101b29", "#121d28"];
+        const board = () => box(0, 0, -0.16, 4.9, 3.35, 0.2, ["#107967", "#0b4a43", "#146057"]);
+        if (up) board();
+        const z = up ? 0.05 : -0.17;
+        for (let i = 0; i < 11; i++) {
+          let x = (i - 5) * 0.381;
+          for (let sign of [-1, 1]) {
+            let y = sign * 1.36;
+            line([x, y, z], [x, sign * 0.97, z], "#48ab90", 1.3);
+            line([x, sign * 0.97, z], [x * 0.36, sign * 0.49, z], "#48ab90", 1.2);
+            circle(x, y, z, 0.135, "#f1bc64");
+            circle(x, y, z, 0.073, "#081723");
+          }
+        }
+        for (let x of [-2.15, 2.15])
+          for (let y of [-0.9, 0.9]) {
+            circle(x, y, z, 0.183, "#b9d1c6");
+            circle(x, y, z, 0.118, "#09131d");
+          }
+        if (up) {
+          label(-1.83, -0.75, 0.06, "IMU  /  06", 16, "#dbfff4");
+          label(0.81, 0.99, 0.06, "6 AXIS", 15, "#dbfff4");
+          for (let i = -3; i <= 3; i++)
+            for (let d of [-1, 1]) {
+              box(i * 0.155, 0.56 * d, 0.05, 0.083, 0.24, 0.055, steel);
+              box(0.67 * d, i * 0.14, 0.05, 0.23, 0.076, 0.055, steel);
+            }
+          box(0, 0, 0.07, 1.31, 1.1, 0.24, black);
+          circle(-0.51, -0.39, 0.32, 0.045, "#ccd5de");
+          label(-0.43, -0.04, 0.32, "WSEN", 23, "#edf6ff");
+          label(-0.43, 0.2, 0.32, "ISDS", 18, "#8baabc");
+          for (let side of [-1, 1])
+            for (let k = -1; k <= 1; k++) {
+              let x = side * 1.36,
+                y = k * 0.38;
+              box(x, y, 0.05, 0.61, 0.22, 0.11, steel);
+              box(x, y, 0.055, 0.38, 0.225, 0.13, k !== 0 ? black : gold);
+            }
+          circle(1.86, 0.38, 0.07, 0.08, "#9bffcc");
+          label(-1.95, 0.96, 0.06, "SPI", 16, "#bbe8dd");
+        } else board();
+        for (let [k, v] of [
+          [0, [3.23, 0, 0.35]],
+          [1, [0, 2.43, 0.35]],
+          [2, [0, 0, 2.05]],
+        ]) {
+          let a = point(0, 0, 0.35),
+            b = R(v);
+          path([a, b], null, ink[k], 2);
+          ctx.fillStyle = ink[k];
+          ctx.beginPath();
+          ctx.arc(b[0], b[1], 3, 0, pi * 2);
+          ctx.fill();
+          ctx.font = "bold 13px monospace";
+          ctx.fillText("XYZ"[k], b[0] + 7, b[1] - 3);
+        }
+      }
+      function drawPlot() {
+        const off = +$("signal").value,
+          n = +$("window").value,
+          count = off === 7 ? 1 : 3;
+        from = clamp(idx - Math.floor(n / 2), 0, data.length - n);
+        to = from + n;
+        const pw = plot.clientWidth,
+          ph = plot.clientHeight,
+          x = (i) => 48 + ((pw - 61) * (i - from)) / (n - 1);
+        let lo = Infinity,
+          hi = -Infinity;
+        for (let j = from; j < to; j++)
+          for (let k = 0; k < count; k++) {
+            let a = data[j][k + off];
+            lo = Math.min(lo, a);
+            hi = Math.max(hi, a);
+          }
+        const span = hi - lo || 1,
+          y = (v) => 12 + ((ph - 41) * (hi - v)) / span;
+        g.clearRect(0, 0, pw, ph);
+        g.font = "11px monospace";
+        g.fillStyle = "#a1b5ce";
+        for (let j = 0; j <= 4; j++) {
+          let v = lo + (span * j) / 4;
+          g.fillText(fmt(v, span < 1 ? 2 : 1), 0, y(v) + 4);
+          g.fillStyle = "#26384b";
+          g.fillRect(48, y(v), pw - 61, 1);
+          g.fillStyle = "#a1b5ce";
+        }
+        for (let j = 0; j <= (pw < 500 ? 2 : 6); j++) {
+          let i = Math.round(from + ((n - 1) * j) / (pw < 500 ? 2 : 6));
+          g.fillText(i + 1, x(i) - 19, ph - 6);
+        }
+        for (let k = 0; k < count; k++) {
+          g.beginPath();
+          g.strokeStyle = ink[k];
+          g.lineWidth = 1.38;
+          for (let j = from; j < to; j++) g.lineTo(x(j), y(data[j][k + off]));
+          g.stroke();
+        }
+        g.fillStyle = "#eef7ff";
+        g.fillRect(x(idx), 4, 1, ph - 26);
+        for (let k = 0; k < count; k++) {
+          g.fillStyle = ink[k];
+          g.beginPath();
+          g.arc(x(idx), y(data[idx][k + off]), 4, 0, pi * 2);
+          g.fill();
+        }
+        $("legend").innerHTML = Array.from(
+          { length: count },
+          (_, k) =>
+            '<span style="color:' +
+            ink[k] +
+            '">' +
+            (count === 1 ? "T" : "XYZ"[k]) +
+            " " +
+            fmt(data[idx][k + off], 3) +
+            "</span>",
+        ).join("");
+        $("meta").textContent =
+          "Row " +
+          (idx + 1) +
+          " / 16593   •   Tick " +
+          data[idx][0] +
+          "   •   Δ " +
+          (idx ? data[idx][0] - data[idx - 1][0] : "—");
+      }
+      function decode() {
+        const bytes = (x) =>
+          [x & 255, (x >> 8) & 255].map((n) => n.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+        let s = '<span style="color:#ffb36b">A5 5A</span>',
+          t = "";
+        data[idx].forEach((v, j) => {
+          let a = j === 0 ? v : j < 4 ? v / 0.000061 : j < 7 ? v / 0.00875 : (v - 25) * 256,
+            a0 = Math.round(a);
+          s += '<span style="color:' + (j === 0 ? "#fff" : ink[(j - 1) % 3]) + '">' + bytes(a0) + "</span>";
+          t +=
+            "<tr><td>" +
+            ["Counter", "Accel X", "Accel Y", "Accel Z", "Gyro X", "Gyro Y", "Gyro Z", "Temperature"][j] +
+            "</td><td><code>" +
+            bytes(a0) +
+            "</code></td><td>" +
+            a0 +
+            "</td><td>" +
+            (!j ? "unsigned" : j < 4 ? "× 0.000061" : j < 7 ? "× 0.00875" : "÷ 256 + 25") +
+            "</td><td>" +
+            (!j ? v : fmt(v, 5) + (j < 4 ? " g" : j < 7 ? " °/s" : " °C")) +
+            "</td></tr>";
+        });
+        $("packet").innerHTML = s;
+        $("decoded").innerHTML = t;
+      }
+      function show(i) {
+        idx = clampIndex(i);
+        $("seek").value = idx;
+        const sum = [0, 0, 0];
+        for (let j = Math.max(0, idx - 7); j <= Math.min(data.length - 1, idx + 7); j++)
+          for (let k = 0; k < 3; k++) sum[k] += data[j][k + 1];
+        roll = Math.atan2(sum[1], sum[2]);
+        pitch = Math.atan2(-sum[0], Math.hypot(sum[1], sum[2]));
+        $("angle").textContent =
+          "Roll " + fmt((roll * 180) / pi, 1) + "°  ·  Pitch " + fmt((pitch * 180) / pi, 1) + "°";
+        draw();
+        drawPlot();
+        decode();
+      }
+      function pause() {
+        running = false;
+        cancelAnimationFrame(frame);
+        $("play").textContent = "▶ Play";
+      }
+      $("play").onclick = () => {
+        if (running) return pause();
+        if (idx === data.length - 1) show(0);
+        running = true;
+        $("play").textContent = "Ⅱ Pause";
+        let stamp = performance.now(),
+          p = idx;
+        function tick(now) {
+          if (!running) return;
+          p += ((now - stamp) * Number($("rate").value)) / 1000;
+          stamp = now;
+          if (Math.floor(p) !== idx) show(Math.floor(p));
+          if (idx === data.length - 1) return pause();
+          frame = requestAnimationFrame(tick);
+        }
+        frame = requestAnimationFrame(tick);
+      };
+      $("seek").oninput = (e) => {
+        pause();
+        show(+e.target.value);
+      };
+      ["signal", "window"].forEach((id) => ($(id).onchange = drawPlot));
+      plot.onclick = (e) => {
+        pause();
+        show(from + clamp((e.offsetX - 48) / (plot.clientWidth - 61), 0, 1) * (to - from - 1));
+      };
+      const counts = [0, 0, 0, 0],
+        rev = [];
+      for (let j = 1; j < data.length; j++) {
+        let dt = data[j][0] - data[j - 1][0];
+        counts[dt === 1 ? 0 : dt === 0 ? 1 : dt > 1 ? 2 : 3]++;
+        if (dt < 0) rev.push(j);
+      }
+      $("quality").innerHTML = counts
+        .map(
+          (n, k) =>
+            '<div class="row"><span>' +
+            ["Single step", "Repeated counter", "Forward jump", "Reversal"][k] +
+            "</span><b>" +
+            n.toLocaleString("en-US") +
+            '</b></div><div class="bar"><div style="width:' +
+            (100 * n) / (data.length - 1) +
+            '%"></div></div>',
+        )
+        .join("");
+      $("jump").onclick = (e) => {
+        let i = e.target.dataset.i;
+        if (i) {
+          pause();
+          $("signal").value = +i === 13368 ? "7" : "4";
+          show(i - 1);
+        }
+      };
+      $("anomaly").onclick = () => {
+        pause();
+        show(rev.find((i) => i > idx) ?? rev[0]);
+      };
+      $("download").onclick = () => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob(
+            [
+              "Row,Tiempo,AccX_g,AccY_g,AccZ_g,GyroX_dps,GyroY_dps,GyroZ_dps,Temp_C\n" +
+                data
+                  .slice(from, to)
+                  .map((r, k) => [k + from + 1, ...r].join(","))
+                  .join("\n"),
+            ],
+            { type: "text/csv" },
+          ),
+        );
+        a.download = "imu-" + (from + 1) + "-" + to + ".csv";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+      function refreshPlot() {
+        size(plot, g);
+        drawPlot();
+      }
+      boot();
+      window.addEventListener("resize", refreshPlot);
+      refreshPlot();
+      show(idx);
+    </script>
+  </body>
+</html>

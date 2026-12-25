@@ -1,0 +1,201 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>IMU · Seis ejes en 3D</title><style>*{box-sizing:border-box}body{background:#0b121d;color:#cedced;font:17px/1.65 system-ui;margin:0}main{max-width:1070px;width:92%;margin:40px auto}h1,h2,h3{color:#fff;line-height:1.13;letter-spacing:-.04em}h1{font-size:clamp(35px,5vw,56px)}h2{font-size:29px;margin:42px 0 15px}img{width:100%;border-radius:14px}a{color:#7fe6d4;text-underline-offset:4px}b,strong{color:#fff}table{width:100%;font-size:15px;display:block;overflow:auto;border-collapse:collapse}th,td{border-bottom:1px solid #293d51;padding:12px;text-align:left;min-width:106px}th{background:#172536}pre,blockquote{padding:18px;background:#152233;border-left:3px solid #5ae6bd;margin:22px 0;overflow:auto}code{color:#a7cdff}blockquote p{margin:0}li{margin:9px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:18px}article{padding:22px;background:#111e30;border-radius:16px;border:1px solid #263851;min-width:0}article h2{margin-top:16px}article p{font-size:16px}small{color:#89b6d6;font:13px monospace;letter-spacing:1px}nav{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:18px}nav a:first-child{background:#68e0c3;color:#0c1a21;padding:9px 14px;text-decoration:none;border-radius:7px;font-size:15px;font-weight:bold}nav a{font-size:15px}</style></head><body><main><nav><a href="index.html">Launch interactive demo →</a><a href="README.md">Markdown</a></nav><h1>Six-axis motion on FPGA | From SPI registers to a 3D IMU replay</h1>
+<p><strong>Can you trust a sensor trace when its counter goes backwards?</strong> This study follows a WSEN-ISDS inertial sensor from a digital interface to an offline signal explorer. A row-by-row check reproduces <strong>16,593 recorded samples</strong>. An independent timing audit finds <strong>14 counter reversals</strong>. The first check establishes numerical consistency. The second limits what can be inferred about motion over time.</p>
+<p><img src="docs/tour.gif" alt="Estimated sensor tilt during a recorded pitch movement, shown on a schematic board" /></p>
+<p><a href="index.html">Offline viewer</a> · <a href="imu.py">Capture analysis</a> · <a href="hdl/imu_stream.vhd">VHDL reader</a> · <a href="hdl/tb.vhd">Testbench</a> · <a href="docs/engineering.md">Engineering notes</a></p>
+<blockquote>
+<p><strong>Try it in 60 seconds.</strong> Download and unzip the project. Double-click <code>index.html</code> in the project folder. GitHub displays the HTML source. The downloaded viewer runs offline with no server or installation.</p>
+</blockquote>
+<ol>
+<li>Choose <strong>Pitch motion</strong>, then press <strong>Play</strong>. Compare the orange Y-axis rate with the estimated tilt. Drag the board to orbit the camera. Reset view restores the camera without moving the cursor.</li>
+<li>Select <strong>Next reversal</strong>. At row 4,236 the counter falls from 3,071 to 2,816. Switch to the full window to see the rest of the capture.</li>
+<li>Choose <strong>Temperature dip</strong>, inspect row 13,368 and export a window. The CSV preserves all seven physical channels, the original counter and the one-based row number.</li>
+<li>Scroll to the packet inspector. Move the slider to compare the signed counts with their engineering units and the new example wire format.</li>
+</ol>
+<h2>What was measured and what was simulated</h2>
+<table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Scope</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Capture 06</td>
+<td>Raw spreadsheet counts exported to <a href="data/raw_06.csv">CSV</a></td>
+<td>16,594 raw rows, including a repeated first record</td>
+</tr>
+<tr>
+<td>Historical conversion</td>
+<td><a href="data/datos_sensores_completos.csv">Physical-unit CSV</a> compared with independent Python conversion</td>
+<td>All 16,593 rows agree within 1e−10 absolute tolerance</td>
+</tr>
+<tr>
+<td>Digital simulation</td>
+<td>Self-checking VHDL-2008 bench with a simulated SPI device</td>
+<td>34 SPI transactions and 36 UART bytes across two frames</td>
+</tr>
+<tr>
+<td>Interactive replay</td>
+<td>Acceleration, angular rate and temperature by acquisition row</td>
+<td>3D tilt estimate, adjustable playback and window export</td>
+</tr>
+</tbody>
+</table>
+<p>The recorded values come from the historical laboratory setup. The VHDL implements a separately reconstructed acquisition path for a Cmod A7-35T design target. It has not been used to reproduce this capture on a physical board. The browser builds example packets from the measurements so the conversion can be inspected without access to the original LabVIEW program.</p>
+<h2>A sample you can verify by hand</h2>
+<p>At <strong>row 2,460</strong> of the converted CSV, the counter is 1,561. The corresponding record is raw row 2,461 because the first two raw records are identical and the original conversion omitted the first.</p>
+<p><img src="docs/detail.png" alt="Selected sample decoded into physical units and little-endian bytes" /></p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th style="text-align:right">Raw count</th>
+<th>Rule</th>
+<th style="text-align:right">Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Acceleration X</td>
+<td style="text-align:right">1,491</td>
+<td>× 0.000061</td>
+<td style="text-align:right">0.090951 g</td>
+</tr>
+<tr>
+<td>Acceleration Y</td>
+<td style="text-align:right">2,886</td>
+<td>× 0.000061</td>
+<td style="text-align:right">0.176046 g</td>
+</tr>
+<tr>
+<td>Acceleration Z</td>
+<td style="text-align:right">16,235</td>
+<td>× 0.000061</td>
+<td style="text-align:right">0.990335 g</td>
+</tr>
+<tr>
+<td>Angular rate X</td>
+<td style="text-align:right">−396</td>
+<td>× 0.00875</td>
+<td style="text-align:right">−3.465 °/s</td>
+</tr>
+<tr>
+<td>Angular rate Y</td>
+<td style="text-align:right">−643</td>
+<td>× 0.00875</td>
+<td style="text-align:right">−5.62625 °/s</td>
+</tr>
+<tr>
+<td>Angular rate Z</td>
+<td style="text-align:right">475</td>
+<td>× 0.00875</td>
+<td style="text-align:right">4.15625 °/s</td>
+</tr>
+<tr>
+<td>Temperature</td>
+<td style="text-align:right">−596</td>
+<td>25 + count / 256</td>
+<td style="text-align:right">22.671875 °C</td>
+</tr>
+</tbody>
+</table>
+<p>Here is that sample packed into the reconstructed 18-byte format. Each signed measurement uses two's complement with the low byte first. For example, the last two bytes AC FD give 0xFDAC, or −596 as a signed 16-bit integer.</p>
+<pre><code class="language-python">from imu import decode
+
+frame = bytes.fromhex(&quot;A5 5A 19 06 D3 05 46 0B 6B 3F 74 FE 7D FD DB 01 AC FD&quot;)
+tick, ax, ay, az, gx, gy, gz, temperature = decode(frame)
+assert tick == 1561
+assert temperature == 22.671875
+</code></pre>
+<h2>From SPI to UART</h2>
+<table>
+<thead>
+<tr>
+<th>Block</th>
+<th>Design decision</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Clock divider</td>
+<td>12 MHz target clock, 60 cycles per half period</td>
+<td>The two half-periods produce a 100 kHz SCK.</td>
+</tr>
+<tr>
+<td>SPI mode 3</td>
+<td>Six writes at startup, then 14 independent 16-bit register reads per frame</td>
+<td>The high byte carries the command. The low byte returns the selected register.</td>
+</tr>
+<tr>
+<td>Frame builder</td>
+<td>A5 5A sync, one unsigned counter, seven signed words</td>
+<td>A fixed frame makes sign and byte-order errors straightforward to test.</td>
+</tr>
+<tr>
+<td>UART 8N1</td>
+<td>104 clocks per bit, approximately 115,385 baud</td>
+<td>18 bytes × 10 bits take 1.56 ms of the nominal 10 ms frame interval.</td>
+</tr>
+<tr>
+<td>Simulation</td>
+<td>Two acquisition sweeps with predictable replies</td>
+<td>Six setup writes + 2 × 14 reads = 34 transactions. The receiver checks every transmitted byte.</td>
+</tr>
+</tbody>
+</table>
+<p>The logic reads acceleration registers 0x28–0x2D, angular rate 0x22–0x27, then temperature 0x20–0x21. It does not guarantee simultaneous sampling across axes. The interface lacks data-ready gating, a FIFO and a CRC. Board-level pin assignments, clock constraints and the actual sensor configuration require verification before physical use. This design does not implement a flight controller.</p>
+<h2>What the counter reveals</h2>
+<p>There are 16,592 transitions between the 16,593 recorded rows.</p>
+<table>
+<thead>
+<tr>
+<th>Counter difference</th>
+<th style="text-align:right">Transitions</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>+1</td>
+<td style="text-align:right">7,164</td>
+<td>One counter step</td>
+</tr>
+<tr>
+<td>0</td>
+<td style="text-align:right">7,938</td>
+<td>Repeated counter value</td>
+</tr>
+<tr>
+<td>Greater than +1</td>
+<td style="text-align:right">1,476</td>
+<td>Forward jump</td>
+</tr>
+<tr>
+<td>Below 0</td>
+<td style="text-align:right">14</td>
+<td>Counter reversal</td>
+</tr>
+</tbody>
+</table>
+<p>No rows were silently removed to smooth these jumps. The temperature channel includes values of −35.8633 °C and −3.8555 °C at rows 13,368 and 14,069. Those values call for inspection of the original acquisition chain. The file alone cannot distinguish a physical event from a framing or conversion problem.</p>
+<p><strong>How the 3D view works.</strong> The local mean acceleration over up to 15 rows gives roll from atan2(ay, az) and pitch from atan2(−ax, √(ay² + az²)). The estimate assumes that gravity dominates linear acceleration. The scene fixes yaw at zero. It does not integrate a trajectory or recover absolute heading. The camera moves independently of the sensor. Playback speed is measured in rows per second.</p>
+<h2>Reproduce the checks</h2>
+<p>Python 3.10+ and the standard library are enough to check the data. Run from the repository root. The optional export refuses to overwrite an existing file.</p>
+<pre><code class="language-sh">python imu.py
+python -m unittest -v
+python imu.py --export rebuilt.csv
+python build.py
+</code></pre>
+<p>The build verifies the counts and regenerates <a href="index.html">index.html</a> from <a href="view.html">view.html</a>. Edit the template before rebuilding. To run the HDL bench with GHDL installed:</p>
+<pre><code class="language-sh">sh simulate.sh
+</code></pre>
+<p>Expected completion message:</p>
+<pre><code class="language-text">PASS: two frames, 34 SPI transactions, 36 UART bytes
+</code></pre>
+<p>The <a href="docs/engineering.md">engineering notes</a> document clock assumptions, byte offsets and differences from the earlier hardware snapshot. The <a href="original/IMU_DataDisplay.html">historical visualizer</a> is retained for comparison. It requires external Three.js and Chart.js resources and uses an illustrative rotation multiplier. Use the root viewer for offline analysis.</p>
+<h2>Future validation</h2>
+<p>Capture a synchronized reference clock and logic-analyzer trace first. Compare the host counter against the wire bytes at each reversal. Only after establishing time alignment should a new trial evaluate drift or compare a fused attitude estimate against an independent orientation reference.</p>
+</main></body></html>
